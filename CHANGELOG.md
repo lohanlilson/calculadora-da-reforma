@@ -1,5 +1,10 @@
 # Novidades
 
+## 1.0.1
+
+- Atualização pelo próprio programa: avisa quando sai versão nova, mostra as novidades, baixa, confere o arquivo (SHA-256), instala e reabre sozinho
+- Menu Ajuda → Verificar atualizações faz o mesmo na hora
+
 ## 1.0.0
 
 Primeira versão.

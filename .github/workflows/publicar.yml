@@ -42,7 +42,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         if: steps.versao.outputs.publicar == 'sim'
         with:
           distribution: temurin
@@ -93,23 +93,50 @@ jobs:
           Get-Content selftest.txt
           if ($p.ExitCode -ne 0) { Write-Error "Autoteste do executável falhou"; exit 1 }
 
-      - name: Teste do instalador (instala em silêncio, testa e desinstala)
+      - name: Teste de atualização (versão anterior → nova, com o programa aberto)
         if: steps.versao.outputs.publicar == 'sim'
-        timeout-minutes: 15
+        timeout-minutes: 25
         shell: pwsh
+        env:
+          PYTHONIOENCODING: utf-8
         run: |
           $ErrorActionPreference = "Stop"
-          $setup = Resolve-Path "Saida\Calculadora-da-Reforma-Setup-$env:VERSAO.exe"
-          $p = Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru; $p.WaitForExit()
-          if ($p.ExitCode -ne 0) { throw "Falha na instalação ($($p.ExitCode))" }
-          Start-Sleep 4; Get-Process CalculadoraDaReforma -ErrorAction SilentlyContinue | Stop-Process -Force
           $key = "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{7659F3D9-194F-4B8D-99E0-87BA324F336C}_is1"
+          # 1) baixa a versão publicada com o próprio código de atualização do programa (confere o SHA-256)
+          $antigo = python -c "from reforma import atualizador as a; i=a.consultar(); print(a.baixar(i) if i['url'] else '')"
+          if ($antigo) {
+            Write-Host "Versão anterior baixada e conferida: $antigo"
+            $p = Start-Process $antigo -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru; $p.WaitForExit()
+            if ($p.ExitCode -ne 0) { throw "Falha ao instalar a versão anterior ($($p.ExitCode))" }
+            $dir = (Get-ItemProperty $key).InstallLocation
+            Write-Host "Versão anterior instalada: $((Get-ItemProperty $key).DisplayVersion)"
+            Start-Process (Join-Path $dir "CalculadoraDaReforma.exe") | Out-Null
+            Start-Sleep 20
+            if (-not (Get-Process CalculadoraDaReforma -ErrorAction SilentlyContinue)) { throw "Versão anterior não abriu" }
+          } else { Write-Host "Nenhuma versão anterior publicada; testando só a instalação nova." }
+          # 2) instala a nova exatamente como o atualizador faz (com o programa aberto)
+          $setup = Resolve-Path "Saida\Calculadora-da-Reforma-Setup-$env:VERSAO.exe"
+          $p = Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CLOSEAPPLICATIONS','/RELANCAR=1' -PassThru; $p.WaitForExit()
+          if ($p.ExitCode -ne 0) { throw "Falha na atualização ($($p.ExitCode))" }
+          $versao = (Get-ItemProperty $key).DisplayVersion
           $dir = (Get-ItemProperty $key).InstallLocation
-          Write-Host "Instalado em $dir — versão $((Get-ItemProperty $key).DisplayVersion)"
+          Write-Host "Depois da atualização: versão $versao em $dir"
+          if ($versao -ne $env:VERSAO) { throw "Versão instalada ($versao) diferente da nova ($env:VERSAO)" }
+          # 3) o instalador deve ter reaberto o programa sozinho
+          $reaberto = $null
+          for ($i = 0; $i -lt 30 -and -not $reaberto; $i++) { Start-Sleep 2; $reaberto = Get-Process CalculadoraDaReforma -ErrorAction SilentlyContinue }
+          if (-not $reaberto) { throw "O programa não reabriu depois da atualização" }
+          Write-Host "Programa reaberto sozinho: $($reaberto[0].Path) — $((Get-Item $reaberto[0].Path).VersionInfo.ProductVersion)"
+          if ((Get-Item $reaberto[0].Path).VersionInfo.ProductVersion -ne $env:VERSAO) { throw "Reabriu a versão errada" }
+          Start-Sleep 5
+          Get-Process CalculadoraDaReforma -ErrorAction SilentlyContinue | Stop-Process -Force
+          Get-Process java -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$dir*" } | Stop-Process -Force
+          Start-Sleep 3
+          # 4) autoteste do programa atualizado e desinstalação
           $p = Start-Process (Join-Path $dir "CalculadoraDaReforma.exe") -ArgumentList "--selftest","selftest-instalado.txt" -PassThru
           if (-not $p.WaitForExit(600000)) { Get-Content selftest-instalado.txt; $p | Stop-Process -Force; throw "Autoteste travou" }
           Get-Content selftest-instalado.txt
-          if ($p.ExitCode -ne 0) { throw "Autoteste do programa instalado falhou" }
+          if ($p.ExitCode -ne 0) { throw "Autoteste do programa atualizado falhou" }
           $p = Start-Process (Join-Path $dir "unins000.exe") -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -PassThru; $p.WaitForExit()
 
       - name: Guardar relatórios dos testes

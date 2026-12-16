@@ -112,6 +112,17 @@ def executar(saida):
         return "modelo, importação e exportação"
     checar("Planilhas Excel", excel)
 
+    def atualizacao():
+        from . import atualizador
+        assert atualizador.versao_tupla("1.10.0") > atualizador.versao_tupla("1.9.3")
+        try:
+            info = atualizador.consultar()
+        except Exception as e:  # noqa: BLE001  (sem internet não é falha do programa)
+            return f"sem conexão: {e}"
+        assert info["versao"], info
+        return f"última publicada {info['versao']} (sha256 {'ok' if info['sha256'] else 'ausente'})"
+    checar("Consulta de atualização", atualizacao)
+
     def janela():
         from PySide6.QtWidgets import QApplication
         from . import tema

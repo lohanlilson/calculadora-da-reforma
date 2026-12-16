@@ -40,6 +40,11 @@ python build.py                          # executável + instalador
 python tools/montar_motores.py --ultima  # atualiza para a última versão das calculadoras
 ```
 
-Publicar: aumente `__version__` em `reforma/__init__.py`, descreva no `CHANGELOG.md` e envie para a branch `main`. O GitHub Actions compila tudo no Windows, testa o executável e o instalador e publica a Release.
+### Publicar uma melhoria
+
+1. Aumente `__version__` em `reforma/__init__.py` (ex.: 1.0.1 → 1.0.2) e descreva a novidade no topo do `CHANGELOG.md`
+2. Envie para a branch `main`
+
+O GitHub Actions compila as calculadoras da Receita, gera o instalador, testa o executável, simula a atualização a partir da versão publicada (com o programa aberto) e publica a Release. Quem já tem o programa recebe o aviso ao abrir, com as novidades do `CHANGELOG.md`, e atualiza com um clique: o programa baixa, confere o SHA-256, instala em silêncio e reabre na versão nova.
 
 © 2026 Lohan Lilson S. Lopes — lohanlilson@gmail.com · Licença MIT (veja `AVISOS.md` para os componentes de terceiros)

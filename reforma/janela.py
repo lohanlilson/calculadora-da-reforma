@@ -1,13 +1,12 @@
 """Janela principal da Calculadora da Reforma."""
-import json
 import os
-import urllib.request
 
-from PySide6.QtCore import QObject, QTimer, QUrl, Signal
+from PySide6.QtCore import QObject, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QDesktopServices, QIcon
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QMainWindow, QMessageBox, QTabWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QMainWindow, QMessageBox, QProgressDialog, QTabWidget,
+                               QVBoxLayout, QWidget)
 
-from . import APP_NAME, AUTHOR, EMAIL, UPDATE_REPO, __version__, dados, motores, pasta_dados, resource
+from . import APP_NAME, AUTHOR, EMAIL, __version__, atualizador, dados, motores, pasta_dados, resource
 from .aba_danfse import AbaDanfse
 from .aba_regime import AbaRegime
 from .aba_simples import AbaSimples
@@ -19,18 +18,10 @@ class _PonteMotor(QObject):
     mudou = Signal(object)
 
 
-def _versao_tupla(v):
-    import re
-    return tuple(int(x) for x in re.findall(r"\d+", v or "0"))[:4]
+class _PonteDownload(QObject):
+    progresso = Signal(int, int)
 
 
-def verificar_atualizacao():
-    req = urllib.request.Request(f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest",
-                                 headers={"User-Agent": APP_NAME})
-    with urllib.request.urlopen(req, timeout=8) as r:
-        d = json.loads(r.read().decode("utf-8"))
-    tag = (d.get("tag_name") or "").lstrip("v")
-    return tag if _versao_tupla(tag) > _versao_tupla(__version__) else None
 
 
 class Janela(QMainWindow):
@@ -152,13 +143,9 @@ DANFSe Service.{base}</p>
 
     # ------------------------------------------------------------ atualização
     def _checar_update(self, manual=False):
-        def ok(tag):
-            if tag:
-                r = QMessageBox.question(self, "Atualização disponível",
-                                         f"A {APP_NAME} {tag} está disponível (você tem o {__version__}). Baixar agora?")
-                if r == QMessageBox.Yes:
-                    QDesktopServices.openUrl(QUrl(f"https://github.com/{UPDATE_REPO}/releases/latest/download/"
-                                                  f"{APP_NAME}-Setup.exe"))
+        def ok(info):
+            if info:
+                self._oferecer_update(info)
             elif manual:
                 QMessageBox.information(self, "Atualizações", f"Você já tem a versão mais recente ({__version__}).")
 
@@ -166,7 +153,65 @@ DANFSe Service.{base}</p>
             if manual:
                 QMessageBox.information(self, "Atualizações", "Não foi possível verificar agora (sem internet?).")
 
-        em_segundo_plano(verificar_atualizacao, ao_terminar=ok, ao_falhar=falhou)
+        em_segundo_plano(atualizador.verificar, ao_terminar=ok, ao_falhar=falhou)
+
+    def _oferecer_update(self, info):
+        caixa = QMessageBox(self)
+        caixa.setWindowTitle("Atualização disponível")
+        caixa.setIcon(QMessageBox.Information)
+        mb = f" ({info['tamanho'] / 1048576:.0f} MB)" if info.get("tamanho") else ""
+        caixa.setText(f"<b>{APP_NAME} {info['versao']}</b> está disponível. Você tem a {__version__}.")
+        caixa.setInformativeText(f"Atualizar agora{mb}? O programa baixa a versão nova, instala e abre de novo "
+                                 "sozinho. O Windows vai pedir permissão para instalar.")
+        if info.get("notas"):
+            caixa.setDetailedText(info["notas"])
+        b_sim = caixa.addButton("Atualizar agora", QMessageBox.AcceptRole)
+        caixa.addButton("Depois", QMessageBox.RejectRole)
+        caixa.exec()
+        if caixa.clickedButton() is b_sim:
+            self._baixar_update(info)
+
+    def _baixar_update(self, info):
+        dlg = QProgressDialog("Baixando a atualização…", "Cancelar", 0, 100, self)
+        dlg.setWindowTitle("Atualizando")
+        dlg.setWindowModality(Qt.WindowModal)
+        dlg.setMinimumDuration(0)
+        dlg.setAutoClose(False)
+        dlg.setValue(0)
+        ponte = _PonteDownload(self)
+        self._ponte_download = ponte
+        cancelar = {"v": False}
+        dlg.canceled.connect(lambda: cancelar.update(v=True))
+
+        def prog(feito, total):
+            if total:
+                dlg.setValue(int(feito * 100 / total))
+                dlg.setLabelText(f"Baixando a atualização… {feito / 1048576:.0f} de {total / 1048576:.0f} MB")
+
+        ponte.progresso.connect(prog)
+
+        def baixou(caminho):
+            dlg.setLabelText("Abrindo o instalador…")
+            dlg.setCancelButton(None)
+            try:
+                atualizador.instalar(caminho)
+            except Exception as e:  # noqa: BLE001
+                dlg.close()
+                QMessageBox.warning(self, "Atualização", f"Não foi possível abrir o instalador: {e}")
+                return
+            # o instalador fecha e reabre o programa; sai já para liberar os arquivos
+            motores.parar_todos()
+            QTimer.singleShot(300, QApplication.instance().quit)
+
+        def falhou(msg):
+            dlg.close()
+            if not cancelar["v"]:
+                r = QMessageBox.question(self, "Atualização", f"{msg}\n\nAbrir a página de download no navegador?")
+                if r == QMessageBox.Yes and info.get("pagina"):
+                    QDesktopServices.openUrl(QUrl(info["pagina"]))
+
+        em_segundo_plano(atualizador.baixar, info, progresso=ponte.progresso.emit, cancelado=lambda: cancelar["v"],
+                         ao_terminar=baixou, ao_falhar=falhou)
 
     def closeEvent(self, e):
         motores.parar_todos()

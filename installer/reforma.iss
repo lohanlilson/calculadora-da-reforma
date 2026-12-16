@@ -69,6 +69,14 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "Abrir a {#AppName}"; Flags: nowait postinstall skipifsilent
+; atualização feita pelo próprio programa (/VERYSILENT /RELANCAR=1): reabre a versão nova sozinho
+Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Check: Relancar
 
 [UninstallRun]
 Filename: "{cmd}"; Parameters: "/C taskkill /F /T /IM {#AppExe}"; Flags: runhidden; RunOnceId: "FecharCalculadora da Reforma"
+
+[Code]
+function Relancar: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:RELANCAR|0}') = '1');
+end;
