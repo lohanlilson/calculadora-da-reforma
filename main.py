@@ -29,11 +29,12 @@ def main():
     ic = resource("assets", "reforma.ico")
     if os.path.exists(ic):
         app.setWindowIcon(QIcon(ic))
-    tema.aplicar(app, tema.sistema_escuro())
+    from reforma.janela import tema_escuro_salvo
     try:
-        app.styleHints().colorSchemeChanged.connect(lambda s: tema.aplicar(app, s == Qt.ColorScheme.Dark))
+        app.styleHints().setColorScheme(Qt.ColorScheme.Light)  # não segue o modo escuro do Windows
     except AttributeError:
         pass
+    tema.aplicar(app, tema_escuro_salvo())  # claro por padrão; escuro só se escolhido em Exibir
     app.aboutToQuit.connect(motores.parar_todos)
 
     from reforma.janela import Janela

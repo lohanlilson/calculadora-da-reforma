@@ -1,5 +1,14 @@
 # Novidades
 
+## 1.1.0
+
+- Visual claro e mais fácil de ler (o tema escuro continua disponível em Exibir → Tema escuro)
+- Nova tela de Início com as opções explicadas
+- Cálculo em 3 passos: dados da venda, itens e resultado
+- Produtos e serviços procurados pelo nome (ex.: “arroz”, “pré-escola”), sem precisar saber o NCM/NBS
+- Aviso automático quando o item pode ter tratamento diferenciado (cesta básica, saúde, educação…), com um clique para usar
+- Resultado com o total de impostos em destaque e a explicação oficial de cada item
+
 ## 1.0.1
 
 - Atualização pelo próprio programa: avisa quando sai versão nova, mostra as novidades, baixa, confere o arquivo (SHA-256), instala e reabre sozinho

@@ -7,7 +7,7 @@ CLARO = dict(
     bg="#f6f5fb", panel="#ffffff", border="#e6e3f0", text="#1f1d2b", muted="#6c6880", hover="#f2effa",
     accent="#6d3cf0", accent_2="#9b5cff", accent_text="#ffffff", selected="#ece6fe", input="#ffffff",
     danger="#e5484d", ok="#1f9d55", gold="#f59e0b", track="#ecebf3",
-    hero_1="#2a1b6e", hero_2="#6d3cf0", hero_3="#c0479b",
+    hero_1="#5b2ee0", hero_2="#7c4dff", hero_3="#b36ad8",
 )
 ESCURO = dict(
     bg="#14121c", panel="#1c1a26", border="#2c2939", text="#ecebf4", muted="#a19db6", hover="#262335",
@@ -28,7 +28,7 @@ def sistema_escuro() -> bool:
 
 def qss(c):
     return f"""
-* {{ font-family: 'Segoe UI Variable Text', 'Segoe UI', 'Inter', 'Noto Sans', sans-serif; font-size: 13px;
+* {{ font-family: 'Segoe UI Variable Text', 'Segoe UI', 'Inter', 'Noto Sans', sans-serif; font-size: 14px;
      color: {c['text']}; }}
 QMainWindow, QDialog {{ background: {c['bg']}; }}
 QFrame#Hero {{ border-radius: 16px;
@@ -103,7 +103,22 @@ QAbstractScrollArea::corner {{ background: transparent; }}
 QLabel#Status {{ border-radius: 9px; padding: 3px 10px; font-weight: 600; font-size: 12px; }}
 QLabel#Aviso {{ background: {c['selected']}; border-radius: 8px; padding: 6px 10px; }}
 QLabel#Kpi {{ font-size: 18px; font-weight: 700; color: {c['accent']}; }}
-QLabel#KpiRot {{ color: {c['muted']}; font-size: 11px; }}
+QLabel#KpiRot {{ color: {c['muted']}; font-size: 12px; }}
+QLabel#Passo {{ background: {c['accent']}; color: #ffffff; border-radius: 14px; font-weight: 700; font-size: 15px;
+    min-width: 28px; max-width: 28px; min-height: 28px; max-height: 28px; qproperty-alignment: AlignCenter; }}
+QLabel#PassoTitulo {{ font-size: 16px; font-weight: 700; }}
+QLabel#Dica {{ color: {c['muted']}; font-size: 13px; }}
+QLabel#Sugestao {{ background: #fff7e6; color: #7a4b00; border: 1px solid #f5c26b; border-radius: 8px; padding: 6px 10px; }}
+QLabel#TotalGrande {{ font-size: 28px; font-weight: 800; color: {c['accent']}; }}
+QPushButton#Grande {{ background: {c['accent']}; color: {c['accent_text']}; border: none; font-weight: 700;
+    font-size: 16px; padding: 12px 28px; border-radius: 10px; }}
+QPushButton#Grande:hover {{ background: {c['accent_2']}; }}
+QPushButton#Grande:disabled {{ background: {c['border']}; color: {c['muted']}; }}
+QFrame#Opcao {{ background: {c['panel']}; border: 1px solid {c['border']}; border-radius: 14px; }}
+QFrame#Opcao:hover {{ border: 2px solid {c['accent']}; }}
+QLabel#OpcaoTitulo {{ font-size: 17px; font-weight: 700; color: {c['accent']}; }}
+QScrollArea {{ background: transparent; border: none; }}
+QScrollArea > QWidget > QWidget {{ background: transparent; }}
 QToolTip {{ background: {c['panel']}; color: {c['text']}; border: 1px solid {c['border']}; }}
 """
 

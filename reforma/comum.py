@@ -86,8 +86,8 @@ class Selo(QLabel):
 
     def definir(self, estado, dica=""):
         c = tema.atual
-        txt, cor = {"parado": ("Motor parado", c["muted"]), "iniciando": ("Iniciando motor…", c["gold"]),
-                    "pronto": ("Motor pronto", c["ok"]), "erro": ("Motor com erro", c["danger"])}[estado]
+        txt, cor = {"parado": ("Calculadoras paradas", c["muted"]), "iniciando": ("Preparando calculadoras…", "#b45309"),
+                    "pronto": ("Calculadoras prontas", c["ok"]), "erro": ("Erro nas calculadoras", c["danger"])}[estado]
         self.setText("● " + txt)
         self.setStyleSheet(f"color: {cor}; background: rgba(255,255,255,0.94);")
         self.setToolTip(dica)
@@ -286,3 +286,97 @@ def numero_ou_vazio(txt):
         return dec(txt)
     except ValueError:
         return None
+
+
+# ------------------------------------------------------------------ campo com busca por nome ou código
+class CampoBusca(QComboBox):
+    """Caixa onde se digita parte do nome ou do código e escolhe na lista. codigo() devolve o código escolhido."""
+
+    def __init__(self, placeholder="", largura_lista=720):
+        super().__init__()
+        self.setEditable(True)
+        self.setInsertPolicy(QComboBox.NoInsert)
+        self.setMaxVisibleItems(14)
+        self.lineEdit().setPlaceholderText(placeholder)
+        comp = QCompleter(self.model(), self)
+        comp.setFilterMode(Qt.MatchContains)
+        comp.setCaseSensitivity(Qt.CaseInsensitive)
+        comp.setCompletionMode(QCompleter.PopupCompletion)
+        comp.setMaxVisibleItems(14)
+        comp.popup().setMinimumWidth(largura_lista)
+        self.setCompleter(comp)
+        self.view().setMinimumWidth(largura_lista)
+        self.setMinimumContentsLength(18)
+        self.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.currentIndexChanged.connect(lambda _: QTimer.singleShot(0, self._inicio_visivel))
+        comp.activated.connect(lambda _: QTimer.singleShot(0, self._inicio_visivel))
+
+    def _inicio_visivel(self):
+        if self.lineEdit() and not self.lineEdit().hasFocus():
+            self.lineEdit().setCursorPosition(0)
+        elif self.lineEdit():
+            self.lineEdit().home(False)
+
+    def definir_opcoes(self, opcoes, manter=True):
+        """opcoes: lista de (codigo, rotulo)."""
+        atual = self.codigo() if manter else ""
+        self.blockSignals(True)
+        self.clear()
+        for cod, rot in opcoes:
+            self.addItem(rot, cod)
+        self.setCurrentIndex(-1)
+        self.blockSignals(False)
+        if atual:
+            self.escolher(atual)
+        else:
+            self.setEditText("")
+
+    def escolher(self, codigo):
+        i = self.findData(codigo)
+        if i >= 0:
+            self.setCurrentIndex(i)
+        else:
+            self.setCurrentIndex(-1)
+            self.setEditText(str(codigo or ""))
+
+    def codigo(self):
+        txt = self.currentText().strip()
+        if not txt:
+            return ""
+        i = self.findText(txt)
+        if i >= 0:
+            return self.itemData(i)
+        if self.currentIndex() >= 0 and self.itemText(self.currentIndex()) == txt:
+            return self.itemData(self.currentIndex())
+        import re
+        return re.sub(r"\D", "", txt.split("—")[0])
+
+    def rotulo(self):
+        return self.currentText().strip()
+
+
+def cabecalho_passo(numero, titulo, dica=""):
+    """Linha com o número do passo em círculo, título e uma dica curta."""
+    w = QWidget()
+    lay = QHBoxLayout(w)
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.setSpacing(10)
+    n = QLabel(str(numero))
+    n.setObjectName("Passo")
+    lay.addWidget(n, 0, Qt.AlignTop)
+    col = QVBoxLayout()
+    col.setSpacing(1)
+    col.addWidget(rotulo(titulo, "PassoTitulo"))
+    if dica:
+        col.addWidget(rotulo(dica, "Dica", quebra=True))
+    lay.addLayout(col, 1)
+    return w
+
+
+def rolavel(conteudo):
+    from PySide6.QtWidgets import QScrollArea
+    sa = QScrollArea()
+    sa.setWidgetResizable(True)
+    sa.setFrameShape(QFrame.NoFrame)
+    sa.setWidget(conteudo)
+    return sa

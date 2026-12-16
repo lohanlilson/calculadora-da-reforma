@@ -6,12 +6,19 @@ from PySide6.QtGui import QAction, QDesktopServices, QIcon
 from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QMainWindow, QMessageBox, QProgressDialog, QTabWidget,
                                QVBoxLayout, QWidget)
 
-from . import APP_NAME, AUTHOR, EMAIL, __version__, atualizador, dados, motores, pasta_dados, resource
+from . import APP_NAME, AUTHOR, EMAIL, __version__, atualizador, dados, motores, pasta_dados, resource, tema
 from .aba_danfse import AbaDanfse
+from .aba_inicio import AbaInicio
 from .aba_regime import AbaRegime
 from .aba_simples import AbaSimples
 from .aba_tabelas import AbaTabelas
 from .comum import Selo, em_segundo_plano, rotulo
+
+
+def tema_escuro_salvo():
+    from PySide6.QtCore import QSettings
+    v = QSettings("LohanLilson", "CalculadoraDaReforma").value("tema_escuro", False)
+    return v in (True, "true", "1", 1)
 
 
 class _PonteMotor(QObject):
@@ -41,38 +48,34 @@ class Janela(QMainWindow):
         hero = QFrame()
         hero.setObjectName("Hero")
         lh = QHBoxLayout(hero)
-        lh.setContentsMargins(20, 14, 20, 14)
+        lh.setContentsMargins(20, 12, 20, 12)
         tit = QVBoxLayout()
-        tit.setSpacing(2)
+        tit.setSpacing(1)
         tit.addWidget(rotulo(APP_NAME, "HeroTitle"))
-        tit.addWidget(rotulo("Simulação de CBS, IBS e IS, tabelas oficiais e DANFSe — com as calculadoras de "
-                             "código aberto da Receita Federal, rodando no seu computador.", "HeroSub"))
+        tit.addWidget(rotulo("CBS, IBS e Imposto Seletivo com as calculadoras oficiais da Receita Federal",
+                             "HeroSub"))
         lh.addLayout(tit, 1)
-        selos = QVBoxLayout()
-        self.selo_regime = Selo()
-        self.selo_simples = Selo()
-        for s, nome in ((self.selo_regime, "Regime regular"), (self.selo_simples, "Simples Nacional")):
-            linha = QHBoxLayout()
-            linha.addWidget(rotulo(nome, "HeroSub"))
-            linha.addWidget(s)
-            selos.addLayout(linha)
-        lh.addLayout(selos)
+        self.selo = Selo()
+        lh.addWidget(self.selo)
         raiz.addWidget(hero)
 
         self.abas = QTabWidget()
+        self.inicio = AbaInicio()
         self.regime = AbaRegime()
         self.simples = AbaSimples()
         self.tabelas = AbaTabelas()
         self.danfse = AbaDanfse()
-        self.abas.addTab(self.regime, "Regime regular")
-        self.abas.addTab(self.simples, "Simples Nacional")
-        self.abas.addTab(self.tabelas, "Tabelas oficiais")
-        self.abas.addTab(self.danfse, "DANFSe em lote")
+        self.abas.addTab(self.inicio, "Início")
+        self.abas.addTab(self.regime, "Calcular — regime normal")
+        self.abas.addTab(self.simples, "Calcular — Simples Nacional")
+        self.abas.addTab(self.tabelas, "Consultar tabelas")
+        self.abas.addTab(self.danfse, "PDF de notas de serviço")
+        self.inicio.ir_para.connect(self.abas.setCurrentIndex)
         raiz.addWidget(self.abas, 1)
         self.setCentralWidget(central)
-        self.statusBar().showMessage("Iniciando as calculadoras oficiais…")
+        self.statusBar().showMessage("Preparando as calculadoras oficiais…")
 
-        for a in (self.regime, self.simples, self.tabelas, self.danfse):
+        for a in (self.inicio, self.regime, self.simples, self.tabelas, self.danfse):
             a.status.connect(lambda m: self.statusBar().showMessage(m, 12000))
         self.simples.precisa_motor.connect(motores.simples.iniciar)
         self.abas.currentChanged.connect(self._aba_mudou)
@@ -87,6 +90,11 @@ class Janela(QMainWindow):
 
     # ------------------------------------------------------------ menu
     def _menu(self):
+        ex = self.menuBar().addMenu("&Exibir")
+        self.acao_escuro = QAction("Tema escuro", self, checkable=True)
+        self.acao_escuro.setChecked(tema_escuro_salvo())
+        self.acao_escuro.toggled.connect(self._tema)
+        ex.addAction(self.acao_escuro)
         m = self.menuBar().addMenu("&Ajuda")
         a = QAction("Verificar atualizações", self)
         a.triggered.connect(lambda: self._checar_update(manual=True))
@@ -94,7 +102,7 @@ class Janela(QMainWindow):
         a = QAction("Abrir pasta de registros (logs)", self)
         a.triggered.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(pasta_dados("logs"))))
         m.addAction(a)
-        a = QAction("Reiniciar motores", self)
+        a = QAction("Reiniciar calculadoras", self)
         a.triggered.connect(self._reiniciar)
         m.addAction(a)
         m.addSeparator()
@@ -115,6 +123,18 @@ DANFSe Service.{base}</p>
 <p>Os resultados são simulações de apoio e não substituem a análise do contador nem têm efeito normativo.</p>
 <p>© 2026 {AUTHOR} — {EMAIL}</p>""")
 
+    def _tema(self, escuro):
+        from PySide6.QtCore import QSettings
+        QSettings("LohanLilson", "CalculadoraDaReforma").setValue("tema_escuro", bool(escuro))
+        tema.aplicar(QApplication.instance(), bool(escuro))
+        self.selo.definir(self._estado_geral()[0], self._estado_geral()[1])
+
+    def _estado_geral(self):
+        r = motores.regime
+        if r.estado == "erro":
+            return "erro", r.erro
+        return r.estado, ""
+
     def _reiniciar(self):
         motores.parar_todos()
         motores.regime.iniciar()
@@ -126,12 +146,13 @@ DANFSe Service.{base}</p>
             motores.simples.iniciar()
 
     def _motor_mudou(self, m):
-        selo = self.selo_regime if m is motores.regime else self.selo_simples
-        selo.definir(m.estado, m.erro)
+        est, erro = self._estado_geral()
+        self.selo.definir(est, erro)
+        self.inicio.definir_estado(est, erro)
         if m.estado == "erro":
-            self.statusBar().showMessage(f"{m.nome}: {m.erro}")
+            self.statusBar().showMessage(f"Calculadora {m.nome}: {m.erro}")
         if m is motores.regime and m.estado == "pronto":
-            self.statusBar().showMessage("Calculadora do regime regular pronta.", 8000)
+            self.statusBar().showMessage("Calculadoras prontas.", 8000)
             self.regime.motor_pronto()
             self.tabelas.motor_pronto()
             # o Simples sobe em seguida, já em segundo plano
